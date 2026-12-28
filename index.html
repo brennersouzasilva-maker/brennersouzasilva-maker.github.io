@@ -12,7 +12,7 @@
 *{box-sizing:inherit}
 body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.4 system-ui,sans-serif}
 main{max-width:440px;margin:auto;padding:12px}
-header{display:flex;justify-content:space-between;align-items:center;gap:8px}
+header{flex-wrap:wrap;display:flex;justify-content:space-between;align-items:center;gap:8px}
 button{font:inherit;border:0;border-radius:6px;padding:8px 12px;background:var(--paper);color:var(--ink);cursor:pointer}
 svg{display:block;width:100%;background:var(--paper);border-radius:10px;margin:12px 0}
 #msg{text-align:center;min-height:3em;font-size:1.2rem}
@@ -29,16 +29,17 @@ input{width:22px;height:22px}
 <body>
 <main>
 <section id="game">
-<header><span id="score"></span><span><button id="snd"></button> <button id="open">Configurar</button></span></header>
+<header><span id="score"></span><span><button id="snd"></button> <button id="col"></button> <button id="open">Editar notas</button></span></header>
 <div class="row"><button data-level="easy">Iniciante</button><button data-level="medium">Médio</button><button data-level="hard">Difícil</button><button data-level="custom">Personalizado</button></div>
 <svg viewBox="0 0 320 210" role="img" aria-label="Pauta com a nota a identificar"></svg>
 <div id="msg" aria-live="polite"></div>
 <div id="keys"></div>
 </section>
 <section id="cfg" hidden>
-<header><strong>Notas que vão aparecer</strong><button id="done">Pronto</button></header>
-<div class="row"><button data-clef="sol">Clave de sol</button><button data-clef="fa">Clave de fá</button></div>
-<div class="row"><button data-set="lines">Só linhas</button><button data-set="spaces">Só espaços</button><button data-set="all">Pauta toda</button><button data-set="none">Limpar</button></div>
+<header><strong>Editar notas do nível</strong><button id="done">Pronto</button></header>
+<div class="row"><button data-edit="easy">Iniciante</button><button data-edit="medium">Médio</button><button data-edit="hard">Difícil</button><button data-edit="custom">Personalizado</button></div>
+<div class="row" id="clefs"><button data-clef="sol">Clave de sol</button><button data-clef="fa">Clave de fá</button></div>
+<div class="row"><button data-set="lines">Só linhas</button><button data-set="spaces">Só espaços</button><button data-set="all">Pauta toda</button><button data-set="none">Limpar</button><button data-set="reset">Restaurar padrão</button></div>
 <div id="list"></div>
 </section>
 </main>
@@ -46,9 +47,17 @@ input{width:22px;height:22px}
 const N=['Dó','Ré','Mi','Fá','Sol','Lá','Si'],SEMI=[0,2,4,5,7,9,11],BASE={sol:30,fa:18};
 const range=(a,b,k=1)=>Array.from({length:(b-a)/k+1},(_,i)=>a+i*k);
 const $=s=>document.querySelector(s);
-let S={clef:'sol',sound:true,sol:range(0,8),fa:range(0,8),level:'easy',best:{}};
+let S={clef:'sol',sound:true,sol:range(0,8),fa:range(0,8),level:'easy',best:{},colors:true,lv:null};
+const COL=['#e53935','#fb8c00','#fdd835','#54c21f','#00796b','#7b1fa2','#ec1e8c'];
 const LV={easy:range(-2,2),medium:range(-5,2),hard:range(-5,6)};
-const pool=()=>S.level==='custom'?S[S.clef]:LV[S.level];
+S.lv=S.lv||{...LV};
+const pool=()=>S.level==='custom'?S[S.clef]:S.lv[S.level];
+const key=()=>S.level+(S.colors?'-cores':'');
+function setPool(a){
+  if(S.level==='custom')S[S.clef]=a;
+  else{S.lv[S.level]=a;delete S.best[S.level];delete S.best[S.level+'-cores']}
+  save();
+}
 try{Object.assign(S,JSON.parse(localStorage.getItem('notas')))}catch(e){}
 const save=()=>{try{localStorage.setItem('notas',JSON.stringify(S))}catch(e){}};
 let cur=null,hit=0,q=0,pts=0,secs=0,t0=0,timer,lock=true,ac;
@@ -70,7 +79,7 @@ function draw(){
   h+=S.clef==='sol'
     ?'<path d="M52 120C52 110 68 108 70 120C73 136 52 145 41 132C30 118 40 103 56 90C72 76 72 56 66 46C60 40 52 52 53 66L66 158C68 174 50 178 46 168"/><circle cx="50" cy="168" r="4" fill="#10272a"/></g>'
     :'<circle cx="43" cy="80" r="5" fill="#10272a"/><path d="M40 78C42 54 80 56 79 86C78 108 62 126 38 138"/><circle cx="91" cy="70" r="2"/><circle cx="91" cy="90" r="2"/></g>';
-  if(cur!==null)h+=`<ellipse cx="202" cy="${140-cur*10}" rx="12" ry="8.5" stroke-width="4" transform="rotate(-20 202 ${140-cur*10})"/>`;
+  if(cur!==null)h+=`<ellipse cx="202" cy="${140-cur*10}" rx="12" ry="8.5" stroke-width="${S.colors?1.5:4}" ${S.colors?`style="fill:${COL[(BASE[S.clef]+cur)%7]}"`:''} transform="rotate(-20 202 ${140-cur*10})"/>`;
   $('svg').innerHTML=h+'</g>';
 }
 const status=()=>$('#score').textContent=`Nota ${q} de 10, ${pts} pontos`;
@@ -82,7 +91,7 @@ function idle(){
   clearTimeout(timer);cur=null;lock=true;q=pts=0;draw();status();
   document.querySelectorAll('[data-level]').forEach(b=>b.classList.toggle('on',b.dataset.level===S.level));
   if(!pool().length)return say('Marque ao menos uma nota em Configurar.');
-  const best=S.best[S.level];
+  const best=S.best[key()];
   say(best&&S.level!=='custom'?`Recorde neste nível: ${best} pontos`:'10 notas. Quanto mais rápido, mais pontos.','Começar');
 }
 function start(){q=pts=hit=secs=0;ask()}
@@ -95,7 +104,7 @@ function ask(){
 function end(){
   cur=null;lock=true;draw();
   let record='';
-  if(S.level!=='custom'&&pts>(S.best[S.level]||0)){S.best[S.level]=pts;save();record=' Novo recorde!'}
+  if(S.level!=='custom'&&pts>(S.best[key()]||0)){S.best[key()]=pts;save();record=' Novo recorde!'}
   say(`${pts} pontos. ${hit} de 10 certas, média de ${(secs/10).toFixed(1).replace('.',',')} s.${record}`,'Jogar de novo');
 }
 function play(){
@@ -126,13 +135,16 @@ N.forEach(n=>{
 [1,2,4,5,6].forEach(i=>{const k=document.createElement('i');k.style.left=(i*100/7-4)+'%';$('#keys').append(k)});
 function config(){
   document.querySelectorAll('[data-clef]').forEach(b=>b.classList.toggle('on',b.dataset.clef===S.clef));
-  $('#list').innerHTML=range(-5,12).reverse().map(p=>`<label><input type="checkbox" value="${p}" ${S[S.clef].includes(p)?'checked':''}><span>${where(p)}: <b>${name(p)}</b></span></label>`).join('');
+  document.querySelectorAll('[data-edit]').forEach(b=>b.classList.toggle('on',b.dataset.edit===S.level));
+  $('#clefs').hidden=S.level!=='custom';
+  $('#list').innerHTML=range(-5,12).reverse().map(p=>`<label><input type="checkbox" value="${p}" ${pool().includes(p)?'checked':''}><span>${where(p)}: <b>${name(p)}</b></span></label>`).join('');
   save();
 }
-$('#list').onchange=()=>{S.level='custom';S[S.clef]=[...document.querySelectorAll('#list input:checked')].map(i=>+i.value);save()};
-document.querySelectorAll('[data-clef]').forEach(b=>b.onclick=()=>{S.clef=b.dataset.clef;S.level='custom';config()});
+$('#list').onchange=()=>setPool([...document.querySelectorAll('#list input:checked')].map(i=>+i.value));
+document.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>{S.level=b.dataset.edit;if(S.level!=='custom')S.clef='sol';config()});
+document.querySelectorAll('[data-clef]').forEach(b=>b.onclick=()=>{S.clef=b.dataset.clef;config()});
 document.querySelectorAll('[data-set]').forEach(b=>b.onclick=()=>{
-  S.level='custom';S[S.clef]={lines:range(0,8,2),spaces:range(1,7,2),all:range(0,8),none:[]}[b.dataset.set];config();
+  setPool({lines:range(0,8,2),spaces:range(1,7,2),all:range(0,8),none:[],reset:S.level==='custom'?range(0,8):LV[S.level]}[b.dataset.set]);config();
 });
 const view=c=>{$('#cfg').hidden=!c;$('#game').hidden=c};
 $('#open').onclick=()=>{config();view(true)};
@@ -143,7 +155,11 @@ document.querySelectorAll('[data-level]').forEach(b=>b.onclick=()=>{
 });
 const sl=()=>$('#snd').textContent=S.sound?'Som ligado':'Som desligado';
 $('#snd').onclick=()=>{S.sound=!S.sound;sl();save()};
-sl();idle();
+function paint(){
+  $('#col').textContent=S.colors?'Cores ligadas':'Cores desligadas';
+}
+$('#col').onclick=()=>{S.colors=!S.colors;save();paint();idle()};
+sl();paint();idle();
 </script>
 <script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')</script>
 </body>
