@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#14565c">
+<title>Treino de Notas</title>
+<meta name="claude:search" content="Jogo de leitura de notas musicais na pauta, em clave de sol ou de fá, só com notas naturais. A pessoa escolhe quais linhas e espaços aparecem e responde num teclado de piano. Fundo azul-petróleo e pauta clara.">
+<style>
+:root{box-sizing:border-box;--bg:#14565c;--fg:#fff;--paper:#fbfaf5;--ink:#10272a;--ok:#8fe3a1;--no:#ffb3a1;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+*{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.4 system-ui,sans-serif}
+main{max-width:440px;margin:auto;padding:12px}
+header{display:flex;justify-content:space-between;align-items:center;gap:8px}
+button{font:inherit;border:0;border-radius:6px;padding:8px 12px;background:var(--paper);color:var(--ink);cursor:pointer}
+svg{display:block;width:100%;background:var(--paper);border-radius:10px;margin:12px 0}
+#msg{text-align:center;min-height:3em;font-size:1.2rem}
+#keys{position:relative;display:flex;gap:2px;height:180px}
+#keys button{flex:1;display:flex;align-items:flex-end;justify-content:center;padding:0 0 12px;border-radius:0 0 6px 6px}
+#keys i{position:absolute;top:0;width:8%;height:58%;background:var(--ink);border-radius:0 0 4px 4px;pointer-events:none}
+label{display:flex;gap:12px;align-items:center;padding:9px 4px;border-bottom:1px solid #ffffff33}
+input{width:22px;height:22px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.on{outline:3px solid var(--ok)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<section id="game">
+<header><span id="score"></span><span><button id="snd"></button> <button id="open">Configurar</button></span></header>
+<div class="row"><button data-level="easy">Iniciante</button><button data-level="medium">Médio</button><button data-level="hard">Difícil</button><button data-level="custom">Personalizado</button></div>
+<svg viewBox="0 0 320 210" role="img" aria-label="Pauta com a nota a identificar"></svg>
+<div id="msg" aria-live="polite"></div>
+<div id="keys"></div>
+</section>
+<section id="cfg" hidden>
+<header><strong>Notas que vão aparecer</strong><button id="done">Pronto</button></header>
+<div class="row"><button data-clef="sol">Clave de sol</button><button data-clef="fa">Clave de fá</button></div>
+<div class="row"><button data-set="lines">Só linhas</button><button data-set="spaces">Só espaços</button><button data-set="all">Pauta toda</button><button data-set="none">Limpar</button></div>
+<div id="list"></div>
+</section>
+</main>
+<script>
+const N=['Dó','Ré','Mi','Fá','Sol','Lá','Si'],SEMI=[0,2,4,5,7,9,11],BASE={sol:30,fa:18};
+const range=(a,b,k=1)=>Array.from({length:(b-a)/k+1},(_,i)=>a+i*k);
+const $=s=>document.querySelector(s);
+let S={clef:'sol',sound:true,sol:range(0,8),fa:range(0,8),level:'easy',best:{}};
+const LV={easy:range(-2,2),medium:range(-5,2),hard:range(-5,6)};
+const pool=()=>S.level==='custom'?S[S.clef]:LV[S.level];
+try{Object.assign(S,JSON.parse(localStorage.getItem('notas')))}catch(e){}
+const save=()=>{try{localStorage.setItem('notas',JSON.stringify(S))}catch(e){}};
+let cur=null,hit=0,q=0,pts=0,secs=0,t0=0,timer,lock=true,ac;
+const name=p=>N[(BASE[S.clef]+p)%7];
+function where(p){
+  const even=p%2===0,t=even?'Linha':'Espaço';
+  if(p>=0&&p<=8)return t+' '+(Math.floor(p/2)+1);
+  const d=p<0?-p:p-8;
+  return t+(even?' suplementar ':' suplementar ')+(p<0?'inferior ':'superior ')+(even?d/2:(d+1)/2);
+}
+function draw(){
+  let h='<g stroke="#10272a" stroke-width="1.5" fill="none">';
+  for(let y=60;y<=140;y+=20)h+=`<path d="M15 ${y}H305"/>`;
+  if(cur!==null){
+    for(let p=-2;p>=cur;p-=2)h+=`<path d="M184 ${140-p*10}h36"/>`;
+    for(let p=10;p<=cur;p+=2)h+=`<path d="M184 ${140-p*10}h36"/>`;
+  }
+  h+='<g stroke-width="3.5" stroke-linecap="round">';
+  h+=S.clef==='sol'
+    ?'<path d="M52 120C52 110 68 108 70 120C73 136 52 145 41 132C30 118 40 103 56 90C72 76 72 56 66 46C60 40 52 52 53 66L66 158C68 174 50 178 46 168"/><circle cx="50" cy="168" r="4" fill="#10272a"/></g>'
+    :'<circle cx="43" cy="80" r="5" fill="#10272a"/><path d="M40 78C42 54 80 56 79 86C78 108 62 126 38 138"/><circle cx="91" cy="70" r="2"/><circle cx="91" cy="90" r="2"/></g>';
+  if(cur!==null)h+=`<ellipse cx="202" cy="${140-cur*10}" rx="12" ry="8.5" stroke-width="4" transform="rotate(-20 202 ${140-cur*10})"/>`;
+  $('svg').innerHTML=h+'</g>';
+}
+const status=()=>$('#score').textContent=`Nota ${q} de 10, ${pts} pontos`;
+function say(text,button){
+  const m=$('#msg');m.style.color='';m.textContent=text;
+  if(button){const b=document.createElement('button');b.textContent=button;b.onclick=start;m.append(document.createElement('br'),b)}
+}
+function idle(){
+  clearTimeout(timer);cur=null;lock=true;q=pts=0;draw();status();
+  document.querySelectorAll('[data-level]').forEach(b=>b.classList.toggle('on',b.dataset.level===S.level));
+  if(!pool().length)return say('Marque ao menos uma nota em Configurar.');
+  const best=S.best[S.level];
+  say(best&&S.level!=='custom'?`Recorde neste nível: ${best} pontos`:'10 notas. Quanto mais rápido, mais pontos.','Começar');
+}
+function start(){q=pts=hit=secs=0;ask()}
+function ask(){
+  if(q===10)return end();
+  const list=pool(),others=list.length>1?list.filter(p=>p!==cur):list;
+  cur=others[Math.random()*others.length|0];
+  q++;lock=false;draw();status();say('Que nota é essa?');t0=performance.now();
+}
+function end(){
+  cur=null;lock=true;draw();
+  let record='';
+  if(S.level!=='custom'&&pts>(S.best[S.level]||0)){S.best[S.level]=pts;save();record=' Novo recorde!'}
+  say(`${pts} pontos. ${hit} de 10 certas, média de ${(secs/10).toFixed(1).replace('.',',')} s.${record}`,'Jogar de novo');
+}
+function play(){
+  if(!S.sound)return;
+  try{
+    ac=ac||new AudioContext();ac.resume();
+    const d=BASE[S.clef]+cur,midi=12*(Math.floor(d/7)+1)+SEMI[d%7];
+    const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;
+    o.type='triangle';o.frequency.value=440*2**((midi-69)/12);
+    g.gain.setValueAtTime(.3,t);g.gain.exponentialRampToValueAtTime(.001,t+1);
+    o.connect(g).connect(ac.destination);o.start();o.stop(t+1);
+  }catch(e){}
+}
+N.forEach(n=>{
+  const b=document.createElement('button');b.textContent=n;
+  b.onclick=()=>{
+    if(lock||cur===null)return;
+    const ok=n===name(cur),t=(performance.now()-t0)/1000;
+    const gain=ok?100+Math.max(0,Math.round(100-20*t)):0;
+    lock=true;secs+=t;pts+=gain;if(ok){hit++;play()}
+    say(ok?`Certo! +${gain}`:`Era ${name(cur)}.`);
+    $('#msg').style.color=ok?'var(--ok)':'var(--no)';
+    status();
+    timer=setTimeout(ask,ok?800:1800);
+  };
+  $('#keys').append(b);
+});
+[1,2,4,5,6].forEach(i=>{const k=document.createElement('i');k.style.left=(i*100/7-4)+'%';$('#keys').append(k)});
+function config(){
+  document.querySelectorAll('[data-clef]').forEach(b=>b.classList.toggle('on',b.dataset.clef===S.clef));
+  $('#list').innerHTML=range(-5,12).reverse().map(p=>`<label><input type="checkbox" value="${p}" ${S[S.clef].includes(p)?'checked':''}><span>${where(p)}: <b>${name(p)}</b></span></label>`).join('');
+  save();
+}
+$('#list').onchange=()=>{S.level='custom';S[S.clef]=[...document.querySelectorAll('#list input:checked')].map(i=>+i.value);save()};
+document.querySelectorAll('[data-clef]').forEach(b=>b.onclick=()=>{S.clef=b.dataset.clef;S.level='custom';config()});
+document.querySelectorAll('[data-set]').forEach(b=>b.onclick=()=>{
+  S.level='custom';S[S.clef]={lines:range(0,8,2),spaces:range(1,7,2),all:range(0,8),none:[]}[b.dataset.set];config();
+});
+const view=c=>{$('#cfg').hidden=!c;$('#game').hidden=c};
+$('#open').onclick=()=>{config();view(true)};
+$('#open').addEventListener('click',()=>clearTimeout(timer));
+$('#done').onclick=()=>{view(false);save();idle()};
+document.querySelectorAll('[data-level]').forEach(b=>b.onclick=()=>{
+  S.level=b.dataset.level;if(S.level!=='custom')S.clef='sol';save();idle();
+});
+const sl=()=>$('#snd').textContent=S.sound?'Som ligado':'Som desligado';
+$('#snd').onclick=()=>{S.sound=!S.sound;sl();save()};
+sl();idle();
+</script>
+<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')</script>
+</body>
+</html>
