@@ -7,6 +7,7 @@
 <meta name="theme-color" content="#14565c">
 <title>Treino de Notas</title>
 <meta name="claude:search" content="Jogo de leitura de notas musicais na pauta, em clave de sol ou de fá, só com notas naturais. A pessoa escolhe quais linhas e espaços aparecem e responde num teclado de piano. Fundo azul-petróleo e pauta clara.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@700&display=swap">
 <style>
 :root{box-sizing:border-box;--bg:#14565c;--fg:#fff;--paper:#fbfaf5;--ink:#10272a;--ok:#8fe3a1;--no:#ffb3a1;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
 *{box-sizing:inherit}
@@ -88,14 +89,14 @@ function draw(){
   let h='<g stroke="#10272a" stroke-width="1.5" fill="none">';
   for(let y=60;y<=140;y+=20)h+=`<path d="M25 ${y}H282"/>`;
   if(cur!==null){
-    for(let p=-2;p>=cur;p-=2)h+=`<path d="M157 ${140-p*10}h36"/>`;
-    for(let p=10;p<=cur;p+=2)h+=`<path d="M157 ${140-p*10}h36"/>`;
+    for(let p=-2;p>=cur;p-=2)h+=`<path d="M112 ${140-p*10}h36"/>`;
+    for(let p=10;p<=cur;p+=2)h+=`<path d="M112 ${140-p*10}h36"/>`;
   }
   h+='<g stroke-width="3.5" stroke-linecap="round">';
   h+=S.clef==='sol'
     ?'<path d="M52 120C52 110 68 108 70 120C73 136 52 145 41 132C30 118 40 103 56 90C72 76 72 56 66 46C60 40 52 52 53 66L66 158C68 174 50 178 46 168"/><circle cx="50" cy="168" r="4" fill="#10272a"/></g>'
     :'<circle cx="43" cy="80" r="5" fill="#10272a"/><path d="M40 78C42 54 80 56 79 86C78 108 62 126 38 138"/><circle cx="91" cy="70" r="2"/><circle cx="91" cy="90" r="2"/></g>';
-  if(cur!==null)h+=`<ellipse cx="175" cy="${140-cur*10}" rx="12" ry="8.5" stroke-width="${color()?1.5:4}" ${color()?`style="fill:${COL[(BASE[S.clef]+cur)%7]}"`:''} transform="rotate(-20 175 ${140-cur*10})"/>`;
+  if(cur!==null)h+=`<ellipse cx="130" cy="${140-cur*10}" rx="12" ry="8.5" stroke-width="${color()?1.5:4}" ${color()?`style="fill:${COL[(BASE[S.clef]+cur)%7]}"`:''} transform="rotate(-20 130 ${140-cur*10})"/>`;
   if(cur!==null&&S.level==='easy')h+=`<text x="199" y="${145-cur*10}" font-size="15" fill="#10272a" stroke="none">${label(cur)}</text>`;
   $('svg').innerHTML=h+'</g>';
 }
@@ -136,7 +137,8 @@ function ask(){
       if(--left>0)return say(`Que nota é essa? ${left} s`);
       clearInterval(tick);lock=true;secs+=5;
       say(`Tempo esgotado! Era ${name(cur)}.`);$('#msg').style.color='var(--no)';
-      timer=setTimeout(ask,1800);
+      missed();
+      timer=setTimeout(ask,1500);
     },1000);
   }
 }
@@ -171,6 +173,22 @@ function piano(midi,t,dur){
     o.connect(g).connect(lp);o.start(t);o.stop(end);
   });
 }
+try{speechSynthesis.getVoices()}catch(e){}
+function missed(){
+  const n=name(cur);
+  $('svg text')?.remove();
+  $('svg').insertAdjacentHTML('beforeend',`<g text-anchor="middle" font-family="Fredoka, system-ui, sans-serif" font-weight="700" fill="#d32f2f" stroke="#fbfaf5" stroke-width="6" paint-order="stroke"><text x="226" y="72" font-size="32">Era</text><text x="226" y="122" font-size="52">${n}!</text></g>`);
+  if(!S.sound)return;
+  try{
+    speechSynthesis.cancel();
+    const u=new SpeechSynthesisUtterance(`Era ${n}!`);
+    const pt=speechSynthesis.getVoices().filter(v=>/^pt[-_]BR/i.test(v.lang));
+    const voice=pt.find(v=>/francisca|thalita|maria|luciana|female|feminin|google portugu/i.test(v.name))||pt[0];
+    if(voice)u.voice=voice;
+    u.lang='pt-BR';u.rate=1.25;u.pitch=1.15;
+    speechSynthesis.speak(u);
+  }catch(e){}
+}
 function fanfare(){
   if(!S.sound||!ac)return;
   try{
@@ -190,7 +208,8 @@ N.forEach(n=>{
     say(ok?`Certo! +${gain}`:`Era ${name(cur)}.`);
     $('#msg').style.color=ok?'var(--ok)':'var(--no)';
     status();
-    timer=setTimeout(ask,ok?800:1800);
+    if(!ok)missed();
+    timer=setTimeout(ask,ok?800:1500);
   };
   $('#keys').append(b);
 });
