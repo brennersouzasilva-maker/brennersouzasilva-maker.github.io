@@ -143,7 +143,7 @@ function ask(){
 function end(){
   cur=null;lock=true;draw();
   let record=false;
-  if(S.level!=='custom'&&pts>(S.best[key()]||0)){S.best[key()]=pts;if(S.names)delete S.names[key()];save();record=true;showRec()}
+  if(S.level!=='custom'&&pts>(S.best[key()]||0)){S.best[key()]=pts;if(S.names)delete S.names[key()];save();record=true;showRec();fanfare()}
   const text=`${pts} pontos. ${hit} de 10 certas, média de ${(secs/10).toFixed(1).replace('.',',')} s.`;
   if(record)askName('Novo recorde! '+text);else say(text,'Jogar de novo');
 }
@@ -152,10 +152,32 @@ function play(){
   try{
     ac=ac||new AudioContext();ac.resume();
     const d=BASE[S.clef]+cur,midi=12*(Math.floor(d/7)+1)+SEMI[d%7];
-    const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;
-    o.type='triangle';o.frequency.value=440*2**((midi-69)/12);
-    g.gain.setValueAtTime(.3,t);g.gain.exponentialRampToValueAtTime(.001,t+1);
-    o.connect(g).connect(ac.destination);o.start();o.stop(t+1);
+    piano(midi,ac.currentTime,1.6);
+  }catch(e){}
+}
+function piano(midi,t,dur){
+  const f=440*2**((midi-69)/12),out=ac.createGain(),lp=ac.createBiquadFilter();
+  out.gain.value=.28;lp.type='lowpass';
+  lp.frequency.setValueAtTime(Math.min(f*12,9000),t);
+  lp.frequency.exponentialRampToValueAtTime(f*3,t+dur);
+  lp.connect(out).connect(ac.destination);
+  [[1,1],[1.002,.5],[2,.45],[3,.22],[4,.12],[5,.07],[6,.04]].forEach(([n,v])=>{
+    const o=ac.createOscillator(),g=ac.createGain(),end=t+dur/Math.sqrt(n);
+    o.frequency.value=f*n*Math.sqrt(1+.0004*n*n);
+    g.gain.setValueAtTime(0,t);
+    g.gain.linearRampToValueAtTime(v,t+.005);
+    g.gain.exponentialRampToValueAtTime(v*.35,t+.12);
+    g.gain.exponentialRampToValueAtTime(.001,end);
+    o.connect(g).connect(lp);o.start(t);o.stop(end);
+  });
+}
+function fanfare(){
+  if(!S.sound||!ac)return;
+  try{
+    ac.resume();
+    const t=ac.currentTime+.1;
+    [60,64,67,72].forEach((m,i)=>piano(m,t+i*.14,.6));
+    [60,64,67,72,76].forEach(m=>piano(m,t+.65,1.8));
   }catch(e){}
 }
 N.forEach(n=>{
