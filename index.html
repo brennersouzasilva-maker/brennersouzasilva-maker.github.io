@@ -23,15 +23,23 @@ label{display:flex;gap:12px;align-items:center;padding:9px 4px;border-bottom:1px
 input{width:22px;height:22px}
 .row{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
 .on{outline:3px solid var(--ok)}
+#rec{text-align:center;font-weight:600;text-transform:uppercase;min-height:1.4em;margin-bottom:10px}
+#bar{position:relative;display:flex;justify-content:center;gap:5px}
+#bar>button{font-size:14px;padding:8px}
+#bar>#gear{font-size:20px;line-height:1}
+#menu{position:absolute;right:0;top:100%;margin-top:4px;z-index:2;display:flex;flex-direction:column;gap:8px;padding:10px;background:var(--bg);border:2px solid var(--paper);border-radius:8px}
+#msg input{font:inherit;width:9em;padding:7px;margin:6px;border-radius:6px;border:0;text-align:center}
 [hidden]{display:none!important}
 </style>
 </head>
 <body>
 <main>
 <section id="game">
-<header><span id="score"></span><span><button id="snd"></button> <button id="col"></button> <button id="open">Editar notas</button></span></header>
-<div class="row"><button data-level="easy">Iniciante</button><button data-level="medium">Médio</button><button data-level="hard">Difícil</button><button data-level="custom">Personalizado</button></div>
-<svg viewBox="0 0 320 210" role="img" aria-label="Pauta com a nota a identificar"></svg>
+<div id="rec"></div>
+<div id="bar"><button data-level="easy">Iniciante</button><button data-level="medium">Médio</button><button data-level="hard">Difícil</button><button data-level="custom">Personalizado</button><button id="gear" aria-label="Configurações" aria-expanded="false">⚙︎</button>
+<div id="menu" hidden><button id="snd"></button><button id="col"></button><button id="open">Editar notas</button></div></div>
+<svg viewBox="20 0 267 210" role="img" aria-label="Pauta com a nota a identificar"></svg>
+<div id="score" style="text-align:center"></div>
 <div id="msg" aria-live="polite"></div>
 <div id="keys"></div>
 </section>
@@ -52,10 +60,18 @@ const COL=['#e53935','#fb8c00','#fdd835','#54c21f','#00796b','#7b1fa2','#ec1e8c'
 const LV={easy:range(-2,2),medium:range(-5,2),hard:range(-5,6)};
 S.lv=S.lv||{...LV};
 const pool=()=>S.level==='custom'?S[S.clef]:S.lv[S.level];
-const key=()=>S.level+(S.colors?'-cores':'');
+const color=()=>S.colors&&S.level!=='hard';
+const key=()=>S.level+(color()?'-cores':'')+'-v2';
+let tick;
+function label(p){
+  const even=p%2===0,w=even?' linha':' espaço';
+  if(p>=0&&p<=8)return even?(p/2+1)+'ª'+w:(p+1)/2+'º'+w;
+  const d=p<0?-p:p-8;
+  return (p<0?'-':'+')+(even?d/2:(d+1)/2)+w;
+}
 function setPool(a){
   if(S.level==='custom')S[S.clef]=a;
-  else{S.lv[S.level]=a;delete S.best[S.level];delete S.best[S.level+'-cores']}
+  else{S.lv[S.level]=a;delete S.best[S.level+'-v2'];delete S.best[S.level+'-cores-v2']}
   save();
 }
 try{Object.assign(S,JSON.parse(localStorage.getItem('notas')))}catch(e){}
@@ -70,16 +86,17 @@ function where(p){
 }
 function draw(){
   let h='<g stroke="#10272a" stroke-width="1.5" fill="none">';
-  for(let y=60;y<=140;y+=20)h+=`<path d="M15 ${y}H305"/>`;
+  for(let y=60;y<=140;y+=20)h+=`<path d="M25 ${y}H282"/>`;
   if(cur!==null){
-    for(let p=-2;p>=cur;p-=2)h+=`<path d="M184 ${140-p*10}h36"/>`;
-    for(let p=10;p<=cur;p+=2)h+=`<path d="M184 ${140-p*10}h36"/>`;
+    for(let p=-2;p>=cur;p-=2)h+=`<path d="M157 ${140-p*10}h36"/>`;
+    for(let p=10;p<=cur;p+=2)h+=`<path d="M157 ${140-p*10}h36"/>`;
   }
   h+='<g stroke-width="3.5" stroke-linecap="round">';
   h+=S.clef==='sol'
     ?'<path d="M52 120C52 110 68 108 70 120C73 136 52 145 41 132C30 118 40 103 56 90C72 76 72 56 66 46C60 40 52 52 53 66L66 158C68 174 50 178 46 168"/><circle cx="50" cy="168" r="4" fill="#10272a"/></g>'
     :'<circle cx="43" cy="80" r="5" fill="#10272a"/><path d="M40 78C42 54 80 56 79 86C78 108 62 126 38 138"/><circle cx="91" cy="70" r="2"/><circle cx="91" cy="90" r="2"/></g>';
-  if(cur!==null)h+=`<ellipse cx="202" cy="${140-cur*10}" rx="12" ry="8.5" stroke-width="${S.colors?1.5:4}" ${S.colors?`style="fill:${COL[(BASE[S.clef]+cur)%7]}"`:''} transform="rotate(-20 202 ${140-cur*10})"/>`;
+  if(cur!==null)h+=`<ellipse cx="175" cy="${140-cur*10}" rx="12" ry="8.5" stroke-width="${color()?1.5:4}" ${color()?`style="fill:${COL[(BASE[S.clef]+cur)%7]}"`:''} transform="rotate(-20 175 ${140-cur*10})"/>`;
+  if(cur!==null&&S.level==='easy')h+=`<text x="199" y="${145-cur*10}" font-size="15" fill="#10272a" stroke="none">${label(cur)}</text>`;
   $('svg').innerHTML=h+'</g>';
 }
 const status=()=>$('#score').textContent=`Nota ${q} de 10, ${pts} pontos`;
@@ -87,12 +104,25 @@ function say(text,button){
   const m=$('#msg');m.style.color='';m.textContent=text;
   if(button){const b=document.createElement('button');b.textContent=button;b.onclick=start;m.append(document.createElement('br'),b)}
 }
+function showRec(){
+  const k=key(),b=S.best[k],n=(S.names||{})[k];
+  $('#rec').textContent=S.level==='custom'?'':b?`Recorde ${b} pontos${n?': '+n:''}`:'Sem recorde ainda';
+}
+function askName(text){
+  say(text);
+  const i=document.createElement('input'),b=document.createElement('button');
+  i.maxLength=7;i.placeholder='Seu nome';i.setAttribute('aria-label','Seu nome, até 7 letras');b.textContent='Salvar';
+  const ok=()=>{S.names=S.names||{};S.names[key()]=i.value.trim().slice(0,7);save();showRec();say(text,'Jogar de novo')};
+  b.onclick=ok;i.onkeydown=e=>{if(e.key==='Enter')ok()};
+  $('#msg').append(document.createElement('br'),i,b);
+}
 function idle(){
-  clearTimeout(timer);cur=null;lock=true;q=pts=0;draw();status();
+  showRec();
+  clearTimeout(timer);clearInterval(tick);cur=null;lock=true;q=pts=0;draw();status();
   document.querySelectorAll('[data-level]').forEach(b=>b.classList.toggle('on',b.dataset.level===S.level));
   if(!pool().length)return say('Marque ao menos uma nota em Configurar.');
   const best=S.best[key()];
-  say(best&&S.level!=='custom'?`Recorde neste nível: ${best} pontos`:'10 notas. Quanto mais rápido, mais pontos.','Começar');
+  say(best&&S.level!=='custom'?`Recorde neste nível: ${best} pontos`:S.level==='hard'?'10 notas, 5 segundos para cada uma.':'10 notas. Quanto mais rápido, mais pontos.','Começar');
 }
 function start(){q=pts=hit=secs=0;ask()}
 function ask(){
@@ -100,12 +130,22 @@ function ask(){
   const list=pool(),others=list.length>1?list.filter(p=>p!==cur):list;
   cur=others[Math.random()*others.length|0];
   q++;lock=false;draw();status();say('Que nota é essa?');t0=performance.now();
+  if(S.level==='hard'){
+    let left=5;say('Que nota é essa? 5 s');
+    tick=setInterval(()=>{
+      if(--left>0)return say(`Que nota é essa? ${left} s`);
+      clearInterval(tick);lock=true;secs+=5;
+      say(`Tempo esgotado! Era ${name(cur)}.`);$('#msg').style.color='var(--no)';
+      timer=setTimeout(ask,1800);
+    },1000);
+  }
 }
 function end(){
   cur=null;lock=true;draw();
-  let record='';
-  if(S.level!=='custom'&&pts>(S.best[key()]||0)){S.best[key()]=pts;save();record=' Novo recorde!'}
-  say(`${pts} pontos. ${hit} de 10 certas, média de ${(secs/10).toFixed(1).replace('.',',')} s.${record}`,'Jogar de novo');
+  let record=false;
+  if(S.level!=='custom'&&pts>(S.best[key()]||0)){S.best[key()]=pts;if(S.names)delete S.names[key()];save();record=true;showRec()}
+  const text=`${pts} pontos. ${hit} de 10 certas, média de ${(secs/10).toFixed(1).replace('.',',')} s.`;
+  if(record)askName('Novo recorde! '+text);else say(text,'Jogar de novo');
 }
 function play(){
   if(!S.sound)return;
@@ -123,8 +163,8 @@ N.forEach(n=>{
   b.onclick=()=>{
     if(lock||cur===null)return;
     const ok=n===name(cur),t=(performance.now()-t0)/1000;
-    const gain=ok?100+Math.max(0,Math.round(100-20*t)):0;
-    lock=true;secs+=t;pts+=gain;if(ok){hit++;play()}
+    const gain=ok?100+Math.max(0,Math.min(100,Math.round(100*(5-t)/4.5))):0;
+    clearInterval(tick);lock=true;secs+=t;pts+=gain;if(ok){hit++;play()}
     say(ok?`Certo! +${gain}`:`Era ${name(cur)}.`);
     $('#msg').style.color=ok?'var(--ok)':'var(--no)';
     status();
@@ -148,7 +188,8 @@ document.querySelectorAll('[data-set]').forEach(b=>b.onclick=()=>{
 });
 const view=c=>{$('#cfg').hidden=!c;$('#game').hidden=c};
 $('#open').onclick=()=>{config();view(true)};
-$('#open').addEventListener('click',()=>clearTimeout(timer));
+$('#open').addEventListener('click',()=>{clearTimeout(timer);clearInterval(tick);$('#menu').hidden=true});
+$('#gear').onclick=()=>{const m=$('#menu');m.hidden=!m.hidden;$('#gear').setAttribute('aria-expanded',!m.hidden)};
 $('#done').onclick=()=>{view(false);save();idle()};
 document.querySelectorAll('[data-level]').forEach(b=>b.onclick=()=>{
   S.level=b.dataset.level;if(S.level!=='custom')S.clef='sol';save();idle();
