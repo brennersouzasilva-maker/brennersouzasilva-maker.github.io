@@ -30,6 +30,7 @@ input{width:22px;height:22px}
 #bar>#gear{font-size:20px;line-height:1}
 #menu{position:absolute;right:0;top:100%;margin-top:4px;z-index:2;display:flex;flex-direction:column;gap:8px;padding:10px;background:var(--bg);border:2px solid var(--paper);border-radius:8px}
 #msg input{font:inherit;width:9em;padding:7px;margin:6px;border-radius:6px;border:0;text-align:center}
+#keys.blind button{color:transparent}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -37,7 +38,7 @@ input{width:22px;height:22px}
 <main>
 <section id="game">
 <div id="rec"></div>
-<div id="bar"><button data-level="easy">Iniciante</button><button data-level="medium">Médio</button><button data-level="hard">Difícil</button><button data-level="custom">Personalizado</button><button id="gear" aria-label="Configurações" aria-expanded="false">⚙︎</button>
+<div id="bar"><button data-level="easy">Iniciante</button><button data-level="medium">Médio</button><button data-level="hard">Difícil</button><button data-level="vhard">Very Hard</button><button id="gear" aria-label="Configurações" aria-expanded="false">⚙︎</button>
 <div id="menu" hidden><button id="snd"></button><button id="col"></button><button id="open">Editar notas</button></div></div>
 <svg viewBox="20 0 267 210" role="img" aria-label="Pauta com a nota a identificar"></svg>
 <div id="score" style="text-align:center"></div>
@@ -46,7 +47,7 @@ input{width:22px;height:22px}
 </section>
 <section id="cfg" hidden>
 <header><strong>Editar notas do nível</strong><button id="done">Pronto</button></header>
-<div class="row"><button data-edit="easy">Iniciante</button><button data-edit="medium">Médio</button><button data-edit="hard">Difícil</button><button data-edit="custom">Personalizado</button></div>
+<div class="row"><button data-edit="easy">Iniciante</button><button data-edit="medium">Médio</button><button data-edit="hard">Difícil</button><button data-edit="vhard">Very Hard</button></div>
 <div class="row" id="clefs"><button data-clef="sol">Clave de sol</button><button data-clef="fa">Clave de fá</button></div>
 <div class="row"><button data-set="lines">Só linhas</button><button data-set="spaces">Só espaços</button><button data-set="all">Pauta toda</button><button data-set="none">Limpar</button><button data-set="reset">Restaurar padrão</button></div>
 <div id="list"></div>
@@ -58,10 +59,12 @@ const range=(a,b,k=1)=>Array.from({length:(b-a)/k+1},(_,i)=>a+i*k);
 const $=s=>document.querySelector(s);
 let S={clef:'sol',sound:true,sol:range(0,8),fa:range(0,8),level:'easy',best:{},colors:true,lv:null};
 const COL=['#e53935','#fb8c00','#fdd835','#54c21f','#00796b','#7b1fa2','#ec1e8c'];
-const LV={easy:range(-2,2),medium:range(-5,2),hard:range(-5,6)};
+const LV={easy:range(-2,2),medium:range(-5,2),hard:range(-5,6),vhard:{sol:range(-7,12),fa:range(-4,12)}};
+let seq=[],idx=0,lives=3;
+const very=()=>S.level==='vhard';
 S.lv=S.lv||{...LV};
-const pool=()=>S.level==='custom'?S[S.clef]:S.lv[S.level];
-const color=()=>S.colors&&S.level!=='hard';
+const pool=()=>very()?S.lv.vhard[S.clef]:S.lv[S.level];
+const color=()=>S.colors&&S.level!=='hard'&&!very();
 const key=()=>S.level+(color()?'-cores':'')+'-v2';
 let tick;
 function label(p){
@@ -71,11 +74,15 @@ function label(p){
   return (p<0?'-':'+')+(even?d/2:(d+1)/2)+w;
 }
 function setPool(a){
-  if(S.level==='custom')S[S.clef]=a;
-  else{S.lv[S.level]=a;delete S.best[S.level+'-v2'];delete S.best[S.level+'-cores-v2']}
+  if(very())S.lv.vhard={...S.lv.vhard,[S.clef]:a};
+  else S.lv[S.level]=a;
+  delete S.best[S.level+'-v2'];delete S.best[S.level+'-cores-v2'];
   save();
 }
 try{Object.assign(S,JSON.parse(localStorage.getItem('notas')))}catch(e){}
+S.lv={...LV,...S.lv};
+if(S.level==='custom')S.level='easy';
+if(!very())S.clef='sol';
 const save=()=>{try{localStorage.setItem('notas',JSON.stringify(S))}catch(e){}};
 let cur=null,hit=0,q=0,pts=0,secs=0,t0=0,timer,lock=true,ac;
 const name=p=>N[(BASE[S.clef]+p)%7];
@@ -88,26 +95,31 @@ function where(p){
 function draw(){
   let h='<g stroke="#10272a" stroke-width="1.5" fill="none">';
   for(let y=60;y<=140;y+=20)h+=`<path d="M25 ${y}H282"/>`;
-  if(cur!==null){
-    for(let p=-2;p>=cur;p-=2)h+=`<path d="M112 ${140-p*10}h36"/>`;
-    for(let p=10;p<=cur;p+=2)h+=`<path d="M112 ${140-p*10}h36"/>`;
-  }
   h+='<g stroke-width="3.5" stroke-linecap="round">';
   h+=S.clef==='sol'
     ?'<path d="M52 120C52 110 68 108 70 120C73 136 52 145 41 132C30 118 40 103 56 90C72 76 72 56 66 46C60 40 52 52 53 66L66 158C68 174 50 178 46 168"/><circle cx="50" cy="168" r="4" fill="#10272a"/></g>'
     :'<circle cx="43" cy="80" r="5" fill="#10272a"/><path d="M40 78C42 54 80 56 79 86C78 108 62 126 38 138"/><circle cx="91" cy="70" r="2"/><circle cx="91" cy="90" r="2"/></g>';
-  if(cur!==null)h+=`<ellipse cx="130" cy="${140-cur*10}" rx="12" ry="8.5" stroke-width="${color()?1.5:4}" ${color()?`style="fill:${COL[(BASE[S.clef]+cur)%7]}"`:''} transform="rotate(-20 130 ${140-cur*10})"/>`;
+  const many=very()&&seq.length;
+  if(cur!==null)(many?seq:[cur]).forEach((n,j)=>{
+    const x=many?115+j*45:130,y=140-n*10;
+    for(let p=-2;p>=n;p-=2)h+=`<path d="M${x-18} ${140-p*10}h36"/>`;
+    for(let p=10;p<=n;p+=2)h+=`<path d="M${x-18} ${140-p*10}h36"/>`;
+    const fill=many&&j<idx?'#2e9e4f':color()?COL[(BASE[S.clef]+n)%7]:'';
+    h+=`<ellipse cx="${x}" cy="${y}" rx="12" ry="8.5" stroke-width="${fill?1.5:4}" ${fill?`style="fill:${fill}"`:''} transform="rotate(-20 ${x} ${y})"/>`;
+    if(many&&j===idx)h+=`<path d="M${x} 220l-7 11h14z" fill="#d32f2f" stroke="none"/>`;
+  });
   if(cur!==null&&S.level==='easy')h+=`<text x="199" y="${145-cur*10}" font-size="15" fill="#10272a" stroke="none">${label(cur)}</text>`;
+  $('svg').setAttribute('viewBox',very()?'20 0 267 235':'20 0 267 210');
   $('svg').innerHTML=h+'</g>';
 }
-const status=()=>$('#score').textContent=`Nota ${q} de 10, ${pts} pontos`;
+const status=()=>$('#score').textContent=very()?`Notas certas: ${hit}. Vidas: ${'♥'.repeat(lives)}`:`Nota ${q} de 10, ${pts} pontos`;
 function say(text,button){
   const m=$('#msg');m.style.color='';m.textContent=text;
   if(button){const b=document.createElement('button');b.textContent=button;b.onclick=start;m.append(document.createElement('br'),b)}
 }
 function showRec(){
   const k=key(),b=S.best[k],n=(S.names||{})[k];
-  $('#rec').textContent=S.level==='custom'?'':b?`Recorde ${b} pontos${n?': '+n:''}`:'Sem recorde ainda';
+  $('#rec').textContent=b?`Recorde ${b} ${very()?'notas':'pontos'}${n?': '+n:''}`:'Sem recorde ainda';
 }
 function askName(text){
   say(text);
@@ -118,35 +130,53 @@ function askName(text){
   $('#msg').append(document.createElement('br'),i,b);
 }
 function idle(){
-  showRec();
-  clearTimeout(timer);clearInterval(tick);cur=null;lock=true;q=pts=0;draw();status();
+  clearTimeout(timer);clearInterval(tick);cur=null;lock=true;q=pts=hit=0;seq=[];idx=0;lives=3;
+  if(!very())S.clef='sol';
+  showRec();draw();status();
+  $('#keys').classList.toggle('blind',very());
   document.querySelectorAll('[data-level]').forEach(b=>b.classList.toggle('on',b.dataset.level===S.level));
-  if(!pool().length)return say('Marque ao menos uma nota em Configurar.');
-  const best=S.best[key()];
-  say(best&&S.level!=='custom'?`Recorde neste nível: ${best} pontos`:S.level==='hard'?'10 notas, 5 segundos para cada uma.':'10 notas. Quanto mais rápido, mais pontos.','Começar');
+  if(very()?!S.lv.vhard.sol.length&&!S.lv.vhard.fa.length:!pool().length)return say('Marque ao menos uma nota em Editar notas.');
+  say(very()?'Sequências de notas, 3 s para cada. 3 erros encerram.':S.level==='hard'?'10 notas, 5 segundos para cada uma.':'10 notas. Quanto mais rápido, mais pontos.','Começar');
 }
-function start(){q=pts=hit=secs=0;ask()}
+function start(){q=pts=hit=secs=idx=0;seq=[];lives=3;ask()}
+const pick=(list,last)=>{const o=list.length>1?list.filter(p=>p!==last):list;return o[Math.random()*o.length|0]};
 function ask(){
-  if(q===10)return end();
-  const list=pool(),others=list.length>1?list.filter(p=>p!==cur):list;
-  cur=others[Math.random()*others.length|0];
+  if(very()){
+    if(!lives)return end();
+    if(idx>=seq.length){
+      const clefs=['sol','fa'].filter(c=>S.lv.vhard[c].length);
+      S.clef=clefs[Math.random()*clefs.length|0];
+      seq=[];idx=0;
+      for(let n=3+(Math.random()*2|0);n;n--)seq.push(pick(pool(),seq[seq.length-1]));
+    }
+    cur=seq[idx];
+  }else{
+    if(q===10)return end();
+    cur=pick(pool(),cur);
+  }
   q++;lock=false;draw();status();say('Que nota é essa?');t0=performance.now();
-  if(S.level==='hard'){
-    let left=5;say('Que nota é essa? 5 s');
+  const limit=very()?3:S.level==='hard'?5:0;
+  if(limit){
+    let left=limit;say(`Que nota é essa? ${left} s`);
     tick=setInterval(()=>{
       if(--left>0)return say(`Que nota é essa? ${left} s`);
-      clearInterval(tick);lock=true;secs+=5;
-      say(`Tempo esgotado! Era ${name(cur)}.`);$('#msg').style.color='var(--no)';
-      missed();
-      timer=setTimeout(ask,1500);
+      clearInterval(tick);lock=true;secs+=limit;fail('Tempo esgotado! ');
     },1000);
   }
+}
+function fail(before){
+  say(`${before}Era ${name(cur)}.`);$('#msg').style.color='var(--no)';
+  if(very()){lives--;status()}
+  missed();
+  if(very())idx=seq.length;
+  timer=setTimeout(ask,1500);
 }
 function end(){
   cur=null;lock=true;draw();
   let record=false;
-  if(S.level!=='custom'&&pts>(S.best[key()]||0)){S.best[key()]=pts;if(S.names)delete S.names[key()];save();record=true;showRec();fanfare()}
-  const text=`${pts} pontos. ${hit} de 10 certas, média de ${(secs/10).toFixed(1).replace('.',',')} s.`;
+  const score=very()?hit:pts;
+  if(score>(S.best[key()]||0)){S.best[key()]=score;if(S.names)delete S.names[key()];save();record=true;showRec();fanfare()}
+  const text=very()?`Fim de jogo: ${hit} notas certas.`:`${pts} pontos. ${hit} de 10 certas, média de ${(secs/10).toFixed(1).replace('.',',')} s.`;
   if(record)askName('Novo recorde! '+text);else say(text,'Jogar de novo');
 }
 function play(){
@@ -177,7 +207,7 @@ try{speechSynthesis.getVoices()}catch(e){}
 function missed(){
   const n=name(cur);
   $('svg text')?.remove();
-  $('svg').insertAdjacentHTML('beforeend',`<g text-anchor="middle" font-family="Fredoka, system-ui, sans-serif" font-weight="700" fill="#d32f2f" stroke="#fbfaf5" stroke-width="6" paint-order="stroke"><text x="226" y="72" font-size="32">Era</text><text x="226" y="122" font-size="52">${n}!</text></g>`);
+  $('svg').insertAdjacentHTML('beforeend',very()?`<text x="180" y="34" text-anchor="middle" font-family="Fredoka, system-ui, sans-serif" font-weight="700" font-size="32" fill="#d32f2f" stroke="#fbfaf5" stroke-width="6" paint-order="stroke">Era ${n}!</text>`:`<g text-anchor="middle" font-family="Fredoka, system-ui, sans-serif" font-weight="700" fill="#d32f2f" stroke="#fbfaf5" stroke-width="6" paint-order="stroke"><text x="226" y="72" font-size="32">Era</text><text x="226" y="122" font-size="52">${n}!</text></g>`);
   if(!S.sound)return;
   try{
     speechSynthesis.cancel();
@@ -202,14 +232,15 @@ N.forEach(n=>{
   const b=document.createElement('button');b.textContent=n;
   b.onclick=()=>{
     if(lock||cur===null)return;
-    const ok=n===name(cur),t=(performance.now()-t0)/1000;
-    const gain=ok?100+Math.max(0,Math.min(100,Math.round(100*(5-t)/4.5))):0;
-    clearInterval(tick);lock=true;secs+=t;pts+=gain;if(ok){hit++;play()}
-    say(ok?`Certo! +${gain}`:`Era ${name(cur)}.`);
-    $('#msg').style.color=ok?'var(--ok)':'var(--no)';
+    const ok=n===name(cur),t=(performance.now()-t0)/1000,limit=very()?3:5;
+    clearInterval(tick);lock=true;secs+=t;
+    if(!ok)return fail('');
+    const gain=100+Math.max(0,Math.min(100,Math.round(100*(limit-t)/(limit-.5))));
+    pts+=gain;hit++;play();
+    if(very())idx++;
+    say(very()?'Certo!':`Certo! +${gain}`);$('#msg').style.color='var(--ok)';
     status();
-    if(!ok)missed();
-    timer=setTimeout(ask,ok?800:1500);
+    timer=setTimeout(ask,very()?350:800);
   };
   $('#keys').append(b);
 });
@@ -217,15 +248,15 @@ N.forEach(n=>{
 function config(){
   document.querySelectorAll('[data-clef]').forEach(b=>b.classList.toggle('on',b.dataset.clef===S.clef));
   document.querySelectorAll('[data-edit]').forEach(b=>b.classList.toggle('on',b.dataset.edit===S.level));
-  $('#clefs').hidden=S.level!=='custom';
-  $('#list').innerHTML=range(-5,12).reverse().map(p=>`<label><input type="checkbox" value="${p}" ${pool().includes(p)?'checked':''}><span>${where(p)}: <b>${name(p)}</b></span></label>`).join('');
+  $('#clefs').hidden=!very();
+  $('#list').innerHTML=range(very()&&S.clef==='sol'?-7:very()?-4:-5,12).reverse().map(p=>`<label><input type="checkbox" value="${p}" ${pool().includes(p)?'checked':''}><span>${where(p)}: <b>${name(p)}</b></span></label>`).join('');
   save();
 }
 $('#list').onchange=()=>setPool([...document.querySelectorAll('#list input:checked')].map(i=>+i.value));
-document.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>{S.level=b.dataset.edit;if(S.level!=='custom')S.clef='sol';config()});
+document.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>{S.level=b.dataset.edit;if(!very())S.clef='sol';config()});
 document.querySelectorAll('[data-clef]').forEach(b=>b.onclick=()=>{S.clef=b.dataset.clef;config()});
 document.querySelectorAll('[data-set]').forEach(b=>b.onclick=()=>{
-  setPool({lines:range(0,8,2),spaces:range(1,7,2),all:range(0,8),none:[],reset:S.level==='custom'?range(0,8):LV[S.level]}[b.dataset.set]);config();
+  setPool({lines:range(0,8,2),spaces:range(1,7,2),all:range(0,8),none:[],reset:very()?LV.vhard[S.clef]:LV[S.level]}[b.dataset.set]);config();
 });
 const view=c=>{$('#cfg').hidden=!c;$('#game').hidden=c};
 $('#open').onclick=()=>{config();view(true)};
@@ -233,7 +264,7 @@ $('#open').addEventListener('click',()=>{clearTimeout(timer);clearInterval(tick)
 $('#gear').onclick=()=>{const m=$('#menu');m.hidden=!m.hidden;$('#gear').setAttribute('aria-expanded',!m.hidden)};
 $('#done').onclick=()=>{view(false);save();idle()};
 document.querySelectorAll('[data-level]').forEach(b=>b.onclick=()=>{
-  S.level=b.dataset.level;if(S.level!=='custom')S.clef='sol';save();idle();
+  S.level=b.dataset.level;save();idle();
 });
 const sl=()=>$('#snd').textContent=S.sound?'Som ligado':'Som desligado';
 $('#snd').onclick=()=>{S.sound=!S.sound;sl();save()};
